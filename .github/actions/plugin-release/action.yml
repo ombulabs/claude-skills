@@ -44,8 +44,11 @@ runs:
         github.ref_name == github.event.repository.default_branch &&
         steps.check.outputs.release == 'true'
       shell: bash
-      # --notes-start-tag keeps the notes to this plugin's changes when a repo
-      # releases several plugins under different prefixes.
+      # --notes-start-tag starts the notes at this plugin's previous release,
+      # not another plugin's in the same repo. On a plugin's first release
+      # there is none, so GitHub picks the start point, which can be another
+      # plugin's release. GitHub does not filter the notes by path either, so
+      # they list every PR merged since the start point.
       run: |
         args=(--repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes)
         [ -n "$PREVIOUS" ] && args+=(--notes-start-tag "$PREVIOUS")
