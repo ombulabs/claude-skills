@@ -45,8 +45,10 @@ runs:
         steps.check.outputs.release == 'true'
       shell: bash
       # --notes-start-tag starts the notes at this plugin's previous release,
-      # not another plugin's in the same repo. GitHub does not filter the
-      # notes by path, so they list every PR merged since that release.
+      # not another plugin's in the same repo. On a plugin's first release
+      # there is none, so GitHub picks the start point, which can be another
+      # plugin's release. GitHub does not filter the notes by path either, so
+      # they list every PR merged since the start point.
       run: |
         args=(--repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes)
         [ -n "$PREVIOUS" ] && args+=(--notes-start-tag "$PREVIOUS")

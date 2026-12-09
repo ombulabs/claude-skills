@@ -36,13 +36,13 @@ If the skill repo keeps a `CHANGELOG.md`, the PR that bumps the version also mov
 
 ## Using the action in a skill repo
 
-The skill repo's `.github/workflows/release.yml` has a `check` job for pull requests, with a read-only token, and a `release` job for pushes to `main`, the only one with `contents: write`. Both check out the repo with `fetch-depth: 0` (the check needs the tags) and call `ombulabs/claude-skills/.github/actions/plugin-release@main`. It is used from `@main` on purpose: it is shared policy, so a fix here reaches every skill repo at once. Its inputs:
+The skill repo's `.github/workflows/release.yml` has a `check` job for pull requests, with a read-only token, and a `release` job for pushes to `main`, the only one with `contents: write`. Both check out the repo with `fetch-depth: 0` (the check needs the tags) and call `ombulabs/claude-skills/.github/actions/plugin-release@main`. The `release` job also sets `concurrency: { group: release-main, cancel-in-progress: false }`, so each push checks against the tag the previous push created instead of two runs racing to create the same release. It is used from `@main` on purpose: it is shared policy, so a fix here reaches every skill repo at once. Its inputs:
 
 - `manifest`: path to the plugin's `plugin.json`
 - `watch`: comma-separated paths whose changes need a bump, usually the skill folder and `.claude-plugin/`
 - `tag-prefix`: `v` by default
 
-A repo with several plugins calls the action once per plugin, each with its own `manifest`, `watch` and `tag-prefix`, and gives every call after the first `if: ${{ !cancelled() }}` so one plugin's failure does not skip the next one's check or release.
+A repo with several plugins calls the action once per plugin, each with its own `manifest`, `watch` and `tag-prefix`, and gives every call after the first `if: ${{ !cancelled() }}` so one plugin's failure does not skip the next one's check or release. Those calls also run when checkout itself failed; the first error in the log is then the real one.
 
 ## How the sync pins plugins
 
