@@ -9,7 +9,7 @@ skill repo PR      bump plugin.json version
 merge to main      plugin-release tags vX.Y.Z and creates the GitHub release
       │
       ▼
-this repo          sync-plugin-releases (weekdays at noon New York time, or by
+this repo          sync-plugin-releases (weekdays at noon Philadelphia time, or by
                    hand) pins the entry to ref: vX.Y.Z + the tag's sha
       │
       ▼

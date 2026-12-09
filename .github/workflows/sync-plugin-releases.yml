@@ -7,7 +7,7 @@ name: Sync plugin releases
 on:
   schedule:
     - cron: "0 12 * * 1-5" # weekdays at noon Philadelphia time
-      timezone: "America/New_York"
+      timezone: "America/New_York" # the IANA zone for Philadelphia; there is no America/Philadelphia
   workflow_dispatch: # manual trigger
 
 permissions:
