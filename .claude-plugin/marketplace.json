@@ -18,7 +18,8 @@
       "source": {
         "source": "url",
         "url": "https://github.com/ombulabs/claude-code_dual-boot-skill.git",
-        "sha": "1e8a04d1691217ec19b61c817c7aec6e6bbde6e8"
+        "ref": "v1.1.0",
+        "sha": "b70e653c4f2887025d9ac89add9d2c8ef3172b9e"
       }
     },
     {
@@ -50,7 +51,8 @@
       "source": {
         "source": "url",
         "url": "https://github.com/ombulabs/claude-code_rails-upgrade-skill.git",
-        "sha": "5bb7d52d7866759df869e749e105405fe4c750c0"
+        "ref": "v4.2.0",
+        "sha": "5b44b41d8fba2fc4f44b624bab9c633f106908be"
       }
     },
     {
