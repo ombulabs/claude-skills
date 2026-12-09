@@ -36,7 +36,7 @@ If the skill repo keeps a `CHANGELOG.md`, the PR that bumps the version also mov
 
 ## Using the action in a skill repo
 
-The skill repo's `.github/workflows/release.yml` has a `check` job for pull requests, with a read-only token, and a `release` job for pushes to `main`, the only one with `contents: write`. Both check out the repo with `fetch-depth: 0` (the check needs the tags) and call `ombulabs/claude-skills/.github/actions/plugin-release@main`. The `release` job also sets `concurrency: { group: release-main, cancel-in-progress: false }`, so each push checks against the tag the previous push created instead of two runs racing to create the same release. It is used from `@main` on purpose: it is shared policy, so a fix here reaches every skill repo at once. Its inputs:
+The skill repo's `.github/workflows/release.yml` has a `check` job for pull requests, with a read-only token, and a `release` job for pushes to `main`, the only one with `contents: write`. Both check out the repo with `fetch-depth: 0` (the check needs the tags) and call `ombulabs/claude-skills/.github/actions/plugin-release@main`. The `release` job also sets `concurrency: { group: release-main, cancel-in-progress: false }`, so each push checks against the tag the previous push created instead of two runs racing to create the same release. The action is used from `@main` on purpose: it is shared policy, so a fix here reaches every skill repo at once. Its inputs:
 
 - `manifest`: path to the plugin's `plugin.json`
 - `watch`: comma-separated paths whose changes need a bump, usually the skill folder and `.claude-plugin/`
