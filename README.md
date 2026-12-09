@@ -57,6 +57,58 @@ rails-upgrade
 
 All four skills should be installed together. The `rails-upgrade` skill references the others during a full upgrade workflow. `upgrade-cleanup` ships from the same repo as `rails-upgrade` (sibling plugin), but installs as its own entry.
 
+## Releasing a Skill
+
+Claude Code decides whether an installed plugin is stale from `version` in its `plugin.json`, so a change only reaches existing users when that version moves. Each skill repo releases with the shared action in this repo, and the marketplace follows the releases:
+
+```
+skill repo PR      bump plugin.json version
+      │            (plugin-release fails the PR if skill files changed without a bump)
+      ▼
+merge to main      plugin-release tags vX.Y.Z and creates the GitHub release
+      │
+      ▼
+this repo          sync-plugin-releases (weekdays, or run by hand) pins the
+                   entry to ref: vX.Y.Z + the tag's sha
+      │
+      ▼
+users              /plugin marketplace update ombulabs-ai
+```
+
+To use it in a skill repo, add `.github/workflows/release.yml`:
+
+```yaml
+name: Release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: ombulabs/claude-skills/.github/actions/plugin-release@main
+        with:
+          manifest: .claude-plugin/plugin.json
+          watch: my-skill/,.claude-plugin/
+```
+
+A repo with several plugins adds one step per plugin, each with its own `manifest`, `watch` and `tag-prefix`. The sync job expects `v` for a `url` source and `<path>-v` for a `git-subdir` source (for example `upgrade-cleanup-v0.2.0`). A plugin with no release yet keeps its current pin, and a pin never moves to a commit that is not ahead of it.
+
+Both scripts take `--self-test`, which CI runs. `bin/sync-plugin-releases --dry-run` shows what the sync would change.
+
 ## License
 
 MIT

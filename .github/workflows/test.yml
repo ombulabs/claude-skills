@@ -1,0 +1,18 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  self-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: ruby .github/actions/plugin-release/check-version-bump --self-test
+      - run: ruby bin/sync-plugin-releases --self-test
+      - run: ruby -rjson -e 'JSON.parse(File.read(".claude-plugin/marketplace.json"))'

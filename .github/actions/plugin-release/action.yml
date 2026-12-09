@@ -1,0 +1,56 @@
+name: Plugin release
+description: >
+  Fails when a plugin's files changed since its last release tag without a
+  version bump in its plugin.json. On a push to the default branch, tags and
+  releases a version that has no tag yet.
+
+inputs:
+  manifest:
+    description: Path to the plugin's plugin.json, e.g. .claude-plugin/plugin.json
+    required: true
+  watch:
+    description: Comma-separated paths whose changes need a version bump, e.g. ruby-upgrade/,.claude-plugin/
+    required: true
+  tag-prefix:
+    description: Prefix of this plugin's release tags. Use a distinct one per plugin when a repo holds several.
+    default: v
+  token:
+    description: Token used to create the release. Needs contents write.
+    default: ${{ github.token }}
+
+outputs:
+  tag:
+    description: The tag for the manifest's version, e.g. v1.2.0
+    value: ${{ steps.check.outputs.tag }}
+  released:
+    description: true when this run created the release
+    value: ${{ steps.release.outcome == 'success' }}
+
+runs:
+  using: composite
+  steps:
+    # The caller checks out its repo with fetch-depth: 0, so tags are present.
+    - id: check
+      shell: bash
+      run: ruby "$GITHUB_ACTION_PATH/check-version-bump" --manifest "$MANIFEST" --watch "$WATCH" --tag-prefix "$PREFIX"
+      env:
+        MANIFEST: ${{ inputs.manifest }}
+        WATCH: ${{ inputs.watch }}
+        PREFIX: ${{ inputs.tag-prefix }}
+
+    - id: release
+      if: >-
+        github.event_name == 'push' &&
+        github.ref_name == github.event.repository.default_branch &&
+        steps.check.outputs.release == 'true'
+      shell: bash
+      # --notes-start-tag keeps the notes to this plugin's changes when a repo
+      # releases several plugins under different prefixes.
+      run: |
+        args=(--repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes)
+        [ -n "$PREVIOUS" ] && args+=(--notes-start-tag "$PREVIOUS")
+        gh release create "$TAG" "${args[@]}"
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        TAG: ${{ steps.check.outputs.tag }}
+        PREVIOUS: ${{ steps.check.outputs.previous }}
