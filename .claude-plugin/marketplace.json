@@ -66,8 +66,8 @@
       "source": {
         "source": "url",
         "url": "https://github.com/ombulabs/claude-code_ruby-upgrade-skill.git",
-        "ref": "v0.1.0",
-        "sha": "44b85ed4f4e00c56e5ba2dd5f98de324ab6acaaf"
+        "ref": "v0.1.1",
+        "sha": "7a856e0323dc147a05eca397120984908105dda3"
       }
     },
     {
