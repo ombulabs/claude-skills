@@ -28,17 +28,21 @@ A skill has no API, so its contract is how it is invoked and what it tells the a
 | MINOR | New coverage or capability | support for a new Rails or Ruby version, a new workflow, script or template |
 | PATCH | Corrections and wording | a fixed guide entry or config default, a new gotcha, a clarified step |
 
+A correction is a PATCH even when it changes what the skill writes into an app (a fixed config default, a corrected fix snippet): it moves the output toward what Rails or Ruby actually does, and it does not change how the skill is used.
+
 While a version is `0.x`, breaking changes go in a MINOR bump. Changes outside the watched paths (README, evals, CI, repo docs) need no bump and release nothing.
+
+If the skill repo keeps a `CHANGELOG.md`, the PR that bumps the version also moves its entries under the new version. CI does not check this, and the GitHub release notes do not come from it.
 
 ## Using the action in a skill repo
 
-The skill repo's `.github/workflows/release.yml` runs on pull requests and on pushes to `main`. It checks out the repo with `fetch-depth: 0` (the check needs the tags) and calls `ombulabs/claude-skills/.github/actions/plugin-release@main` with:
+The skill repo's `.github/workflows/release.yml` has a `check` job for pull requests, with a read-only token, and a `release` job for pushes to `main`, the only one with `contents: write`. Both check out the repo with `fetch-depth: 0` (the check needs the tags) and call `ombulabs/claude-skills/.github/actions/plugin-release@main`. It is used from `@main` on purpose: it is shared policy, so a fix here reaches every skill repo at once. Its inputs:
 
 - `manifest`: path to the plugin's `plugin.json`
 - `watch`: comma-separated paths whose changes need a bump, usually the skill folder and `.claude-plugin/`
 - `tag-prefix`: `v` by default
 
-A repo with several plugins calls the action once per plugin, each with its own `manifest`, `watch` and `tag-prefix`.
+A repo with several plugins calls the action once per plugin, each with its own `manifest`, `watch` and `tag-prefix`, and gives every call after the first `if: ${{ !cancelled() }}` so one plugin's failure does not skip the next one's check or release.
 
 ## How the sync pins plugins
 
