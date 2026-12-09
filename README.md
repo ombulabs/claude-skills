@@ -63,6 +63,10 @@ All four skills should be installed together. The `rails-upgrade` skill referenc
 
 `ruby-upgrade` stands on its own and is not part of this chain. Use it alongside `rails-upgrade` when an app needs both, landing each Ruby hop and each Rails hop as its own change.
 
+## Releasing a Skill
+
+Skill repos release by bumping their `plugin.json` version; the marketplace follows their GitHub releases. See [RELEASING.md](RELEASING.md).
+
 ## License
 
 MIT

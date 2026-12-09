@@ -1,0 +1,168 @@
+#!/usr/bin/env ruby
+# Pins every plugin in .claude-plugin/marketplace.json to its latest GitHub
+# release: source.ref becomes the release tag and source.sha its commit.
+#
+#   bin/sync-plugin-releases [--dry-run]
+#   bin/sync-plugin-releases --self-test
+#
+# The tag prefix comes from the source: "v" for a url source, and the last
+# segment of the path plus "-v" for a git-subdir source, so a repo holding
+# several plugins releases each under its own prefix (rails-upgrade's v4.2.0
+# and upgrade-cleanup-v0.2.0). A plugin with no release yet is left as it is.
+# A pin only moves forward: when the new tag's commit is not ahead of the
+# pinned one (sha, or ref when there is no sha), or the GitHub API errors for
+# a plugin, that plugin is left as it is and reported as a WARNING.
+#
+# Needs `gh` authenticated (GH_TOKEN in CI). Under GitHub Actions it writes
+# changed=, warnings=true|false and a summary to $GITHUB_OUTPUT, and an
+# annotation per warning; the workflow fails the run when warnings is true.
+require "json"
+require "open3"
+require "rubygems"
+
+MARKETPLACE = File.expand_path("../.claude-plugin/marketplace.json", __dir__)
+SEMVER = /\A\d+\.\d+\.\d+\z/
+
+GH = lambda do |path, jq|
+  out, err, status = Open3.capture3("gh", "api", "--paginate", path, "--jq", jq)
+  raise "gh api #{path} failed: #{err}" unless status.success?
+  out
+end
+
+def repo_of(source)
+  source["url"][%r{github\.com[/:]([^/]+/[^/]+?)(\.git)?\z}, 1] or raise "not a GitHub url: #{source["url"]}"
+end
+
+def prefix_of(source)
+  return "v" unless source["source"] == "git-subdir"
+
+  # "./upgrade-cleanup/" and "plugins/upgrade-cleanup" both release as
+  # upgrade-cleanup-vX.Y.Z: the prefix is the last path segment.
+  "#{File.basename(source["path"].to_s.sub(%r{\A\./}, "").chomp("/"))}-v"
+end
+
+# Returns [plugins, lines], plugins updated in place, one line per plugin.
+# A line starting with "<name>: WARNING" needs a human; the caller fails the
+# job on it after writing whatever else did move.
+def sync(plugins, gh: GH)
+  lines = plugins.map do |plugin|
+    name = plugin["name"]
+    source = plugin["source"]
+    next "#{name}: skipped, source #{source["source"]} is not url or git-subdir" unless %w[url git-subdir].include?(source["source"])
+
+    begin
+      repo = repo_of(source)
+      prefix = prefix_of(source)
+      tags = gh.call("repos/#{repo}/releases", ".[] | select(.draft | not) | select(.prerelease | not) | .tag_name").split
+      latest = tags.select { |t| t.start_with?(prefix) && t.delete_prefix(prefix) =~ SEMVER }
+        .max_by { |t| Gem::Version.new(t.delete_prefix(prefix)) }
+      next "#{name}: no #{prefix}X.Y.Z release yet, left as is" unless latest
+
+      sha = gh.call("repos/#{repo}/commits/#{latest}", ".sha").strip
+      next "#{name}: already at #{latest}" if source["ref"] == latest && source["sha"] == sha
+
+      # The pin only moves forward, whether it is held by a sha or a ref alone.
+      pinned = source["sha"] || (source["ref"] && gh.call("repos/#{repo}/commits/#{source["ref"]}", ".sha").strip)
+      if pinned && pinned != sha
+        status = gh.call("repos/#{repo}/compare/#{pinned}...#{sha}", ".status").strip
+        unless %w[ahead identical].include?(status)
+          next "#{name}: WARNING #{latest} (#{sha[0, 8]}) is #{status} of the pinned #{pinned[0, 8]}, not moving the pin back"
+        end
+      end
+
+      old = source["ref"] || source["sha"].to_s[0, 8]
+      source.delete("sha")
+      source["ref"] = latest
+      source["sha"] = sha
+      "#{name}: #{old.empty? ? "unpinned" : old} -> #{latest}"
+    rescue StandardError => e
+      "#{name}: WARNING #{e.message.strip.lines.first.to_s.strip}, left as is"
+    end
+  end
+  [plugins, lines]
+end
+
+def self_test
+  failures = []
+  sha = ->(c) { c * 40 }
+  releases = {
+    "o/a" => %w[v1.0.0 v1.2.0 v1.10.0 vnext v2.0.0-rc1 sub-v9.9.9],
+    "o/b" => [],
+    "o/c" => %w[v2.0.0],
+    "o/d" => %w[v1.0.0],
+    "o/f" => %w[v1.1.1],
+  }
+  commits = { "v1.10.0" => sha.("a"), "sub-v9.9.9" => sha.("b"), "v2.0.0" => sha.("c"), "v1.0.0" => sha.("d"),
+              "v1.1.1" => sha.("g"), "v1.2.0" => sha.("h") }
+  compare = { "#{sha.("1")}...#{sha.("a")}" => "ahead", "#{sha.("1")}...#{sha.("b")}" => "ahead",
+              "#{sha.("2")}...#{sha.("c")}" => "behind", "#{sha.("h")}...#{sha.("g")}" => "diverged" }
+  gh = lambda do |path, _jq|
+    case path
+    when %r{\Arepos/o/x/} then raise "gh api #{path} failed: HTTP 404: Not Found"
+    when %r{\Arepos/(o/\w)/releases\z} then releases.fetch($1).join("\n")
+    when %r{\Arepos/o/\w/commits/(.+)\z} then commits.fetch($1)
+    when %r{\Arepos/o/\w/compare/(.+)\z} then compare.fetch($1)
+    end
+  end
+  url = ->(r) { "https://github.com/#{r}.git" }
+  plugins = [
+    { "name" => "x", "source" => { "source" => "url", "url" => url.("o/x"), "sha" => sha.("1") } },
+    { "name" => "a", "source" => { "source" => "url", "url" => url.("o/a"), "sha" => sha.("1") } },
+    { "name" => "sub", "source" => { "source" => "git-subdir", "url" => url.("o/a"), "path" => "sub", "sha" => sha.("1") } },
+    { "name" => "b", "source" => { "source" => "url", "url" => url.("o/b"), "sha" => sha.("1") } },
+    { "name" => "c", "source" => { "source" => "url", "url" => url.("o/c"), "sha" => sha.("2") } },
+    { "name" => "d", "source" => { "source" => "url", "url" => url.("o/d"), "ref" => "v1.0.0" } },
+    { "name" => "e", "source" => { "source" => "url", "url" => url.("o/d"), "ref" => "v1.0.0", "sha" => sha.("d") } },
+    { "name" => "f", "source" => { "source" => "url", "url" => url.("o/f"), "ref" => "v1.2.0" } },
+    { "name" => "sub2", "source" => { "source" => "git-subdir", "url" => url.("o/a"), "path" => "./sub/", "sha" => sha.("1") } },
+  ]
+  out, lines = sync(plugins, gh: gh)
+  by = out.to_h { |p| [p["name"], p["source"]] }
+  line = ->(name) { lines.find { |l| l.start_with?("#{name}: ") }.to_s }
+  check = ->(what, ok) { failures << what unless ok }
+
+  check.("highest semver wins, non-semver and other prefixes ignored", by["a"]["ref"] == "v1.10.0" && by["a"]["sha"] == sha.("a"))
+  check.("ref comes before sha", by["a"].keys == %w[source url ref sha])
+  check.("git-subdir uses <path>-v", by["sub"]["ref"] == "sub-v9.9.9")
+  check.("no release leaves the entry alone", by["b"] == { "source" => "url", "url" => url.("o/b"), "sha" => sha.("1") })
+  check.("never moves a pin backwards", by["c"]["sha"] == sha.("2") && !by["c"].key?("ref") && line.("c").include?("WARNING"))
+  check.("ref-only entry gets its sha", by["d"]["sha"] == sha.("d"))
+  check.("pinned entry reports already at", line.("e") == "e: already at v1.0.0")
+  check.("a gh error warns for that plugin and the rest still sync",
+         line.("x").start_with?("x: WARNING") && by["x"]["sha"] == sha.("1") && by["a"]["ref"] == "v1.10.0")
+  check.("a ref-only pin never moves backwards",
+         by["f"] == { "source" => "url", "url" => url.("o/f"), "ref" => "v1.2.0" } && line.("f").include?("WARNING"))
+  check.("a git-subdir path is reduced to its last segment", by["sub2"]["ref"] == "sub-v9.9.9")
+
+  if failures.empty?
+    puts "sync-plugin-releases self-test: OK"
+  else
+    puts failures.map { |f| "FAILED: #{f}" }, lines
+    exit 1
+  end
+end
+
+if ARGV == ["--self-test"]
+  self_test
+  exit
+end
+
+dry_run = ARGV.include?("--dry-run")
+before = File.read(MARKETPLACE)
+data = JSON.parse(before)
+_, lines = sync(data["plugins"])
+after = JSON.pretty_generate(data) + "\n"
+changed = after != before
+warnings = lines.select { |l| l.include?(": WARNING ") }
+puts lines
+File.write(MARKETPLACE, after) if changed && !dry_run
+puts(changed ? (dry_run ? "would update marketplace.json" : "updated marketplace.json") : "marketplace.json unchanged")
+if ENV["GITHUB_OUTPUT"]
+  # Annotations put each warning on the run's summary page, not only in the log.
+  warnings.each { |w| puts "::warning title=sync-plugin-releases::#{w}" }
+  File.open(ENV["GITHUB_OUTPUT"], "a") do |f|
+    f.puts "changed=#{changed}"
+    f.puts "warnings=#{warnings.any?}"
+    f.puts "summary<<EOF", lines.select { |l| l.include?(" -> ") }, "EOF"
+  end
+end

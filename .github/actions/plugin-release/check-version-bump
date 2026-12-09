@@ -1,0 +1,161 @@
+#!/usr/bin/env ruby
+# Fails when a plugin's files changed since its last release tag but its
+# plugin.json version did not move past that tag. Claude Code decides whether
+# an install is stale from that version, so a change without a bump never
+# reaches existing users.
+#
+#   check-version-bump --manifest .claude-plugin/plugin.json \
+#     --watch ruby-upgrade/,.claude-plugin/ --tag-prefix v
+#
+# On success it prints the version and, under GitHub Actions, writes
+# version=, tag=, previous= (the last release tag, if any) and release=true|false
+# to $GITHUB_OUTPUT. release is true when no tag exists yet for the
+# manifest's version.
+#
+#   check-version-bump --self-test
+require "json"
+require "open3"
+require "optparse"
+require "rubygems"
+
+SEMVER = /\A\d+\.\d+\.\d+\z/
+
+def git(*args, dir: Dir.pwd)
+  out, err, status = Open3.capture3("git", *args, chdir: dir)
+  raise "git #{args.join(" ")} failed: #{err}" unless status.success?
+  out
+end
+
+# Returns [ok, message, outputs].
+def check(manifest:, watch:, prefix:, dir: Dir.pwd)
+  version = JSON.parse(File.read(File.join(dir, manifest)))["version"].to_s
+  return [false, "#{manifest}: version #{version.inspect} is not X.Y.Z", {}] unless version =~ SEMVER
+
+  tag = "#{prefix}#{version}"
+  versions = git("tag", "--list", "#{prefix}*", dir: dir).split
+    .map { |t| t.delete_prefix(prefix) }.grep(SEMVER)
+  latest = versions.max_by { |v| Gem::Version.new(v) }
+  outputs = { "version" => version, "tag" => tag, "release" => (!versions.include?(version)).to_s,
+              "previous" => latest ? "#{prefix}#{latest}" : "" }
+  return [true, "#{tag}: first release", outputs] unless latest
+
+  current = Gem::Version.new(version)
+  last = Gem::Version.new(latest)
+  if current < last
+    return [false, "#{manifest}: version #{version} is lower than the last release #{prefix}#{latest}", outputs]
+  end
+  return [true, "#{tag}: new release after #{prefix}#{latest}", outputs] if current > last
+
+  # --no-renames: a rename reports both paths, so moving a file out of a watched
+  # folder still counts as a plugin change.
+  changed = git("diff", "--name-only", "--no-renames", "#{prefix}#{latest}", "HEAD", dir: dir).split("\n")
+    .select { |f| watch.any? { |w| f == w.chomp("/") || f.start_with?(w.chomp("/") + "/") } }
+  return [true, "#{tag}: already released, no plugin files changed since", outputs] if changed.empty?
+
+  [false, <<~MSG, outputs]
+    Plugin files changed since #{prefix}#{latest}, but #{manifest} still says #{version}.
+    Existing installs will not update until the version moves. Bump it
+    (patch for fixes and wording, minor for new coverage, major for breaking
+    changes; see https://github.com/ombulabs/claude-skills/blob/main/RELEASING.md).
+    Changed:
+    #{changed.map { |f| "  #{f}" }.join("\n")}
+  MSG
+end
+
+def self_test
+  require "tmpdir"
+  failures = []
+  expect = lambda do |name, result, ok, release = nil|
+    failures << "#{name}: expected ok=#{ok}, got #{result[0]} (#{result[1].strip})" unless result[0] == ok
+    if release && result[2]["release"] != release
+      failures << "#{name}: expected release=#{release}, got #{result[2]["release"]}"
+    end
+  end
+
+  Dir.mktmpdir do |dir|
+    git("init", "-q", dir: dir)
+    git("config", "user.email", "test@example.com", dir: dir)
+    git("config", "user.name", "Test", dir: dir)
+    git("config", "commit.gpgsign", "false", dir: dir)
+    write = lambda do |path, body|
+      full = File.join(dir, path)
+      Dir.mkdir(File.dirname(full)) unless Dir.exist?(File.dirname(full))
+      File.write(full, body)
+      git("add", "-A", dir: dir)
+      git("commit", "-q", "-m", "change #{path}", dir: dir)
+    end
+    manifest = ->(v) { JSON.generate("name" => "x", "version" => v) }
+    run = -> { check(manifest: ".claude-plugin/plugin.json", watch: ["skill/", ".claude-plugin/"], prefix: "v", dir: dir) }
+
+    write.call(".claude-plugin/plugin.json", manifest.call("0.1.0"))
+    write.call("skill/SKILL.md", "one")
+    expect.call("no tags yet", run.call, true, "true")
+
+    git("tag", "v0.1.0", dir: dir)
+    expect.call("at the tag", run.call, true, "false")
+
+    write.call("README.md", "docs")
+    expect.call("docs-only change", run.call, true, "false")
+
+    write.call("skill/SKILL.md", "two")
+    expect.call("skill change without bump", run.call, false)
+
+    write.call(".claude-plugin/plugin.json", manifest.call("0.2.0"))
+    bumped = run.call
+    expect.call("skill change with bump", bumped, true, "true")
+    failures << "previous: expected v0.1.0, got #{bumped[2]["previous"].inspect}" unless bumped[2]["previous"] == "v0.1.0"
+
+    write.call(".claude-plugin/plugin.json", manifest.call("0.0.9"))
+    expect.call("version lower than last tag", run.call, false)
+
+    write.call(".claude-plugin/plugin.json", manifest.call("1.0"))
+    expect.call("version not X.Y.Z", run.call, false)
+
+    # Tags with another prefix, or that the glob matches but are not X.Y.Z.
+    %w[upgrade-cleanup-v9.0.0 vnext v9.0.0-rc1].each { |t| git("tag", t, dir: dir) }
+    write.call(".claude-plugin/plugin.json", manifest.call("0.2.0"))
+    expect.call("other and non-semver tags ignored", run.call, true, "true")
+
+    git("tag", "v0.2.0", dir: dir)
+    git("mv", "skill/SKILL.md", "moved.md", dir: dir)
+    git("commit", "-q", "-m", "move a file out of the skill", dir: dir)
+    expect.call("file moved out of a watched folder", run.call, false)
+
+    write.call("skill-notes.md", "not the skill")
+    git("tag", "-f", "v0.2.0", dir: dir)
+    write.call("skill-notes2.md", "still not the skill")
+    no_slash = check(manifest: ".claude-plugin/plugin.json", watch: ["skill", ".claude-plugin"], prefix: "v", dir: dir)
+    expect.call("watch path without a trailing slash skips siblings", no_slash, true, "false")
+  end
+
+  if failures.empty?
+    puts "check-version-bump self-test: OK"
+  else
+    puts failures
+    exit 1
+  end
+end
+
+if ARGV == ["--self-test"]
+  self_test
+  exit
+end
+
+opts = { watch: [], prefix: "v" }
+OptionParser.new do |o|
+  o.on("--manifest PATH") { |v| opts[:manifest] = v }
+  o.on("--watch PATHS", Array) { |v| opts[:watch] = v.map(&:strip).reject(&:empty?) }
+  o.on("--tag-prefix PREFIX") { |v| opts[:prefix] = v }
+end.parse!
+abort "usage: check-version-bump --manifest PATH --watch DIR/,DIR/ [--tag-prefix v]" unless opts[:manifest] && opts[:watch].any?
+
+ok, message, outputs = check(manifest: opts[:manifest], watch: opts[:watch], prefix: opts[:prefix])
+if ENV["GITHUB_OUTPUT"] && !outputs.empty?
+  File.open(ENV["GITHUB_OUTPUT"], "a") { |f| outputs.each { |k, v| f.puts "#{k}=#{v}" } }
+end
+if ok
+  puts message
+else
+  warn message
+  exit 1
+end

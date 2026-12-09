@@ -1,0 +1,49 @@
+name: Sync plugin releases
+
+# Pins each plugin in marketplace.json to its latest GitHub release (ref = tag,
+# sha = the tag's commit). Skill repos create those releases with the
+# plugin-release action when their plugin.json version moves.
+
+on:
+  schedule:
+    - cron: "0 12 * * 1-5" # weekdays at noon Philadelphia time
+      timezone: "America/New_York" # the IANA zone for Philadelphia; there is no America/Philadelphia
+  workflow_dispatch: # manual trigger
+
+permissions:
+  contents: write
+
+# A manual run and the scheduled one never push at the same time.
+concurrency:
+  group: sync-plugin-releases
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - id: sync
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ruby bin/sync-plugin-releases
+
+      - name: Commit and push to main
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          SUMMARY: ${{ steps.sync.outputs.summary }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .claude-plugin/marketplace.json
+          git commit -m "Pin plugins to their latest releases" -m "$SUMMARY"
+          git push
+
+      # After committing whatever did move: a plugin that could not be synced
+      # (a tag behind its pin, an API error) turns the run red so someone looks.
+      - name: Fail on plugins that need a human
+        if: steps.sync.outputs.warnings == 'true'
+        run: |
+          echo "Some plugins were left as they were; see the warnings above."
+          exit 1
