@@ -105,7 +105,7 @@ jobs:
           watch: my-skill/,.claude-plugin/
 ```
 
-A repo with several plugins adds one step per plugin, each with its own `manifest`, `watch` and `tag-prefix`. The sync job expects `v` for a `url` source and `<path>-v` for a `git-subdir` source (for example `upgrade-cleanup-v0.2.0`). A plugin with no release yet keeps its current pin, and a pin never moves to a commit that is not ahead of it.
+A repo with several plugins adds one step per plugin, each with its own `manifest`, `watch` and `tag-prefix`. The sync job expects `v` for a `url` source and `<last segment of path>-v` for a `git-subdir` source (for example `upgrade-cleanup-v0.2.0`). A plugin with no release yet keeps its current pin. A pin never moves to a commit that is not ahead of it: the sync leaves that plugin as it is and the run fails with a warning, as it does when the GitHub API errors for a plugin.
 
 Both scripts take `--self-test`, which CI runs. `bin/sync-plugin-releases --dry-run` shows what the sync would change.
 

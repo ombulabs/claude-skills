@@ -39,3 +39,11 @@ jobs:
           git add .claude-plugin/marketplace.json
           git commit -m "Pin plugins to their latest releases" -m "$SUMMARY"
           git push
+
+      # After committing whatever did move: a plugin that could not be synced
+      # (a tag behind its pin, an API error) turns the run red so someone looks.
+      - name: Fail on plugins that need a human
+        if: steps.sync.outputs.warnings == 'true'
+        run: |
+          echo "Some plugins were left as they were; see the warnings above."
+          exit 1

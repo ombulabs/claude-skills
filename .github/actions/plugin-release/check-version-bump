@@ -143,7 +143,7 @@ end
 opts = { watch: [], prefix: "v" }
 OptionParser.new do |o|
   o.on("--manifest PATH") { |v| opts[:manifest] = v }
-  o.on("--watch PATHS", Array) { |v| opts[:watch] = v }
+  o.on("--watch PATHS", Array) { |v| opts[:watch] = v.map(&:strip).reject(&:empty?) }
   o.on("--tag-prefix PREFIX") { |v| opts[:prefix] = v }
 end.parse!
 abort "usage: check-version-bump --manifest PATH --watch DIR/,DIR/ [--tag-prefix v]" unless opts[:manifest] && opts[:watch].any?
