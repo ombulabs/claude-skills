@@ -32,7 +32,7 @@ A correction is a PATCH even when it changes what the skill writes into an app (
 
 While a version is `0.x`, breaking changes go in a MINOR bump. Changes outside the watched paths (README, evals, CI, repo docs) need no bump and release nothing.
 
-If the skill repo keeps a `CHANGELOG.md`, the PR that bumps the version also moves its entries under the new version. CI does not check this, and the GitHub release notes do not come from it.
+Skill repos keep no `CHANGELOG.md`. Release notes are generated from the PRs merged since the last release, so write PR titles for the reader, and put the reasoning behind each change in its commit body.
 
 ## Using the action in a skill repo
 
