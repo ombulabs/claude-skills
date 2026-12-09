@@ -22,8 +22,8 @@ A Claude Code plugin marketplace for Rails and Ruby upgrade tooling by [OmbuLabs
 /plugin install dual-boot@ombulabs-ai
 /plugin install rails-load-defaults@ombulabs-ai
 /plugin install rails-upgrade@ombulabs-ai
-/plugin install upgrade-cleanup@ombulabs-ai
 /plugin install ruby-upgrade@ombulabs-ai
+/plugin install upgrade-cleanup@ombulabs-ai
 ```
 
 **From your terminal:**
@@ -36,8 +36,8 @@ claude plugin marketplace add https://github.com/ombulabs/claude-skills.git
 claude plugin install dual-boot@ombulabs-ai
 claude plugin install rails-load-defaults@ombulabs-ai
 claude plugin install rails-upgrade@ombulabs-ai
-claude plugin install upgrade-cleanup@ombulabs-ai
 claude plugin install ruby-upgrade@ombulabs-ai
+claude plugin install upgrade-cleanup@ombulabs-ai
 ```
 
 ## Usage
@@ -47,8 +47,8 @@ After installation, skills are available as slash commands:
 - `/rails-upgrade` - Run a full Rails upgrade
 - `/dual-boot` - Set up dual-boot with next_rails
 - `/rails-load-defaults` - Align load_defaults config
-- `/upgrade-cleanup` - Finish or abandon an upgrade by removing dual-boot scaffolding (asks whether to keep the next or the current version)
 - `/ruby-upgrade` - Upgrade the app's Ruby version, one minor at a time
+- `/upgrade-cleanup` - Finish or abandon an upgrade by removing dual-boot scaffolding (asks whether to keep the next or the current version)
 
 ## Dependency Chain
 
