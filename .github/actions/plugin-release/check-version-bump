@@ -56,7 +56,8 @@ def check(manifest:, watch:, prefix:, dir: Dir.pwd)
     Plugin files changed since #{prefix}#{latest}, but #{manifest} still says #{version}.
     Existing installs will not update until the version moves. Bump it
     (patch for fixes and wording, minor for new coverage, major for breaking
-    changes; see RELEASING.md). Changed:
+    changes; see https://github.com/ombulabs/claude-skills/blob/main/RELEASING.md).
+    Changed:
     #{changed.map { |f| "  #{f}" }.join("\n")}
   MSG
 end

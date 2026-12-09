@@ -16,7 +16,19 @@ this repo          sync-plugin-releases (weekdays at noon New York time, or by
 users              /plugin marketplace update ombulabs-ai
 ```
 
-Which bump to pick for a change is up to each skill, in its own `RELEASING.md`.
+This file is the single source for how every skill in the marketplace releases.
+
+## Which bump
+
+A skill has no API, so its contract is how it is invoked and what it tells the agent to do.
+
+| Bump | Meaning | Examples |
+|------|---------|----------|
+| MAJOR | Breaking change to how the skill is invoked or structured | renaming the skill, reshaping its workflow sequence so an earlier plan no longer applies |
+| MINOR | New coverage or capability | support for a new Rails or Ruby version, a new workflow, script or template |
+| PATCH | Corrections and wording | a fixed guide entry or config default, a new gotcha, a clarified step |
+
+While a version is `0.x`, breaking changes go in a MINOR bump. Changes outside the watched paths (README, evals, CI, repo docs) need no bump and release nothing.
 
 ## Using the action in a skill repo
 
@@ -34,6 +46,19 @@ A repo with several plugins calls the action once per plugin, each with its own 
 - Only published GitHub releases count, not bare tags, drafts or pre-releases.
 - A plugin with no release yet keeps its current pin.
 - A pin never moves to a commit that is not ahead of it. The sync leaves that plugin as it is and the run fails with a warning, as it does when the GitHub API errors for a plugin.
+
+## Checking a release shipped
+
+After the sync job has run, in a scratch directory:
+
+```
+/plugin marketplace update ombulabs-ai
+/plugin install <plugin>@ombulabs-ai
+```
+
+The installed version should match the tag. A previous version means the cache did not invalidate, which almost always means the bump was missed.
+
+Do not also set `version` in a marketplace entry: `plugin.json` wins, so a second version there only misleads.
 
 ## Scripts
 
