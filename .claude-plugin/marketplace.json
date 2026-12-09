@@ -18,8 +18,8 @@
       "source": {
         "source": "url",
         "url": "https://github.com/ombulabs/claude-code_dual-boot-skill.git",
-        "ref": "v1.1.0",
-        "sha": "b70e653c4f2887025d9ac89add9d2c8ef3172b9e"
+        "ref": "v1.1.1",
+        "sha": "184f1a61b3d61d39d6d8756540422c27ff4db016"
       }
     },
     {
