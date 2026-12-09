@@ -6,11 +6,17 @@ name: Sync plugin releases
 
 on:
   schedule:
-    - cron: "0 12 * * 1-5" # weekdays at noon UTC
+    - cron: "0 12 * * 1-5" # weekdays at noon Philadelphia time
+      timezone: "America/New_York"
   workflow_dispatch: # manual trigger
 
 permissions:
   contents: write
+
+# A manual run and the scheduled one never push at the same time.
+concurrency:
+  group: sync-plugin-releases
+  cancel-in-progress: false
 
 jobs:
   sync:
